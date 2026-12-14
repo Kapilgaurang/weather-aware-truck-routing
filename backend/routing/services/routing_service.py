@@ -1,6 +1,5 @@
 
 import os
-
 import requests
 
 
@@ -16,14 +15,18 @@ def get_alternative_routes(
     destination_longitude: float,
 ) -> list:
     """
-    Calculate up to three alternative heavy-vehicle routes
-    using OpenRouteService.
+    Calculate up to three HGV routes.
+
+    Use alternative routes for journeys within 100 km.
+    For longer journeys, request a standard HGV route.
     """
 
     api_key = os.getenv("ORS_API_KEY")
 
     if not api_key:
-        raise RuntimeError("OpenRouteService API key is not configured.")
+        raise RuntimeError(
+            "OpenRouteService API key is not configured."
+        )
 
     coordinates = [
         [origin_longitude, origin_latitude],
@@ -36,18 +39,13 @@ def get_alternative_routes(
         "Accept": "application/geo+json",
     }
 
-    payload = {
+    base_payload = {
         "coordinates": coordinates,
         "instructions": False,
         "preference": "recommended",
-        "alternative_routes": {
-            "target_count": 3,
-            "share_factor": 0.6,
-            "weight_factor": 1.4,
-        },
     }
 
-    try:
+    def send_request(payload):
         response = requests.post(
             f"{ORS_DIRECTIONS_URL}/driving-hgv/geojson",
             json=payload,
@@ -55,22 +53,37 @@ def get_alternative_routes(
             timeout=45,
         )
 
-        response.raise_for_status()
-        data = response.json()
+        if not response.ok:
+            raise RuntimeError(
+                f"OpenRouteService HTTP {response.status_code}: "
+                f"{response.text[:2000]}"
+            )
 
-    except requests.exceptions.HTTPError as error:
-        status_code = (
-            error.response.status_code
-            if error.response is not None
-            else "unknown"
-        )
+        return response.json()
 
-        raise RuntimeError(
-            f"OpenRouteService returned HTTP {status_code}. "
-            "Check your API key, permissions, and request limits."
-        ) from error
+    try:
+        # First try to get three alternative routes.
+        alternative_payload = {
+            **base_payload,
+            "alternative_routes": {
+                "target_count": 3,
+                "share_factor": 0.6,
+                "weight_factor": 1.4,
+            },
+        }
 
-    except requests.RequestException as error:
+        try:
+            data = send_request(alternative_payload)
+
+        except RuntimeError as error:
+            # If alternatives are rejected because of the
+            # 100 km limit, retry with a standard HGV route.
+            if "2004" not in str(error):
+                raise
+
+            data = send_request(base_payload)
+
+    except requests.exceptions.RequestException as error:
         raise RuntimeError(
             f"Unable to contact OpenRouteService: {error}"
         ) from error
@@ -78,7 +91,9 @@ def get_alternative_routes(
     features = data.get("features", [])
 
     if not features:
-        raise RuntimeError("OpenRouteService returned no routes.")
+        raise RuntimeError(
+            "OpenRouteService returned no routes."
+        )
 
     routes = []
 
@@ -87,16 +102,15 @@ def get_alternative_routes(
         summary = properties.get("summary", {})
         geometry = feature.get("geometry", {})
 
+        distance = summary.get("distance", 0)
+        duration = summary.get("duration", 0)
+
         routes.append({
             "route_id": index,
-            "distance_meters": summary.get("distance"),
-            "duration_seconds": summary.get("duration"),
-            "distance_km": round(
-                summary.get("distance", 0) / 1000, 2
-            ),
-            "duration_minutes": round(
-                summary.get("duration", 0) / 60, 2
-            ),
+            "distance_meters": distance,
+            "duration_seconds": duration,
+            "distance_km": round(distance / 1000, 2),
+            "duration_minutes": round(duration / 60, 2),
             "geometry": geometry.get("coordinates", []),
         })
 
