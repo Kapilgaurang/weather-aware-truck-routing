@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+venv/
+.venv/
+env/
+.pytest_cache/
+# Secrets
+.env
+.env.*
+!.env.example
+# Django
+staticfiles/
+media/
+*.sqlite3
+# Node
+node_modules/
+dist/
+.vite/
+# IDE
+.vscode/
+.idea/
+# Operating system
+.DS_Store
+Thumbs.db
+# Logs
+*.log
+
+# Server logs
+backend/server-log.txt
