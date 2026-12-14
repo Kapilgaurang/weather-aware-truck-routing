@@ -30,7 +30,9 @@ import {
 
 import "leaflet/dist/leaflet.css";
 
-const API_URL = "http://127.0.0.1:8001/api/routes/analyze/";
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  "http://127.0.0.1:8001/api/routes/analyze/";
 
 const routeColors = ["#2563eb", "#9333ea", "#ea580c"];
 
