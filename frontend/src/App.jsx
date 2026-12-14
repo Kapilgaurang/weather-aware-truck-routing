@@ -166,12 +166,19 @@ function formatTime(value) {
 }
 
 function App() {
+  function getLocalDateTime() {
+  const date = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+  const offset = date.getTimezoneOffset() * 60000;
+
+  return new Date(date.getTime() - offset)
+    .toISOString()
+    .slice(0, 16);
+}
   const [form, setForm] = useState({
     origin: "Agra, India",
     destination: "Mathura, India",
-    departure_time: new Date(Date.now() + 86400000)
-      .toISOString()
-      .slice(0, 16),
+    departure_time: getLocalDateTime(),
     load_weight_lb: "35000",
     checkpoint_interval_miles: "10",
   });
@@ -655,10 +662,62 @@ function App() {
                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                   />
 
-                  <FitRoutes routes={routes} />
+                 <FitRoutes routes={routes} />
 
-                  {/* Alternative routes */}
-                  {routes.map((route, index) => (
+{/* WEATHER RISK HEATMAP CORRIDOR */}
+{activeCheckpoints.slice(0, -1).map((point, index) => {
+  const nextPoint = activeCheckpoints[index + 1];
+
+  const currentForecast = getForecastAtHour(
+    point,
+    forecastHour
+  );
+
+  const nextForecast = getForecastAtHour(
+    nextPoint,
+    forecastHour
+  );
+
+  const currentRisk = currentForecast
+    ? getForecastRisk(
+        currentForecast,
+        Number(form.load_weight_lb)
+      )
+    : point.risk?.overall_risk || "LOW";
+
+  const nextRisk = nextForecast
+    ? getForecastRisk(
+        nextForecast,
+        Number(form.load_weight_lb)
+      )
+    : nextPoint.risk?.overall_risk || "LOW";
+
+  const segmentRisk =
+    RISK_LEVELS.indexOf(currentRisk) >=
+    RISK_LEVELS.indexOf(nextRisk)
+      ? currentRisk
+      : nextRisk;
+
+  return (
+    <Polyline
+      key={`heatmap-${point.checkpoint_number}`}
+      positions={[
+        [point.latitude, point.longitude],
+        [nextPoint.latitude, nextPoint.longitude],
+      ]}
+      pathOptions={{
+        color: riskColor(segmentRisk),
+        weight: 16,
+        opacity: 0.42,
+        lineCap: "round",
+        lineJoin: "round",
+      }}
+    />
+  );
+})}
+
+{/* Alternative routes */}
+{routes.map((route, index) => (
                     <Polyline
                       key={route.route_id}
                       positions={(route.geometry || []).map(
